@@ -1,0 +1,10 @@
+albumentations==1.1.0
+dlib>=19.24,<21
+imutils==0.5.4
+opencv-python==4.11.0.86
+opencv-python-headless==4.11.0.86
+pandas>=2,<3
+retinaface-pytorch==0.0.7
+scikit-image>=0.21,<0.26
+scipy>=1.10,<1.16
+tqdm>=4.64
