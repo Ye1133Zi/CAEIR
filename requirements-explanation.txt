@@ -1,0 +1,6 @@
+-r requirements.txt
+peft==0.10.0
+accelerate==0.21.0
+safetensors>=0.4.3,<1
+sentencepiece>=0.2.0,<1
+protobuf>=3.20
