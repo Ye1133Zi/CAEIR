@@ -1,10 +1,14 @@
 """Fusion of CLIP and detector features for binary classification."""
+from math import isqrt
+
 import torch
 from torch import nn
+from torch.nn import functional as F
 from flash_attn.modules.mha import MHA
 
 from .backbone import Backbone
 from .vision_encoder import VisionTower
+from ..utils.config import INPUT_SIZES
 
 
 class View(nn.Module):
@@ -61,6 +65,15 @@ def projection(dim):
     return nn.Sequential(nn.Linear(dim, 1024), nn.LayerNorm(1024))
 
 
+def bridge_grid(tokens, target):
+    if tokens.size(1) == target * target:
+        return tokens
+    side = isqrt(tokens.size(1))
+    grid = tokens.transpose(1, 2).unflatten(-1, (side, side))
+    grid = F.interpolate(grid, size=(target, target), mode="bilinear", align_corners=False)
+    return grid.flatten(2).transpose(1, 2)
+
+
 class CAEIR(nn.Module):
     """Binary face forgery detector. Input is a CLIP-normalized RGB batch."""
 
@@ -84,14 +97,17 @@ class CAEIR(nn.Module):
                     nn.init.zeros_(layer.bias)
 
     def forward(self, images, *, vision=None):
+        height, width = images.shape[-2:]
+        if height != width or width not in INPUT_SIZES:
+            raise ValueError(f"Expected square inputs with side length in {INPUT_SIZES}")
         if vision is None:
             vision = self.clip_vision_encoder(images)
         visual_cls = self.clip_vision_alpha * self.vision_proj(vision)[:, 0]
         cls, features, routes = self.deepfake_encoder(images)
-        patches = vision[:, 1:]
+        patches = bridge_grid(self.clip_reduction(vision[:, 1:]), 24)
         bridge = None
         for proj, block, feature in zip(self.linear_lst, self.bridge_adapter, features):
-            parts = [proj(feature), self.clip_reduction(patches)]
+            parts = [bridge_grid(proj(feature), 21), patches]
             if bridge is not None:
                 parts.insert(0, bridge.transpose(0, 1))
             # Preserve the sequence-first layout used by the detector checkpoints.

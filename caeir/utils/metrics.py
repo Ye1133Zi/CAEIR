@@ -8,6 +8,7 @@ import torch
 from sklearn.metrics import roc_auc_score
 
 from ..datasets.faces import preprocess, relative_file
+from .config import DEFAULT_INPUT_SIZE
 
 
 def video_score(scores, indices):
@@ -26,7 +27,7 @@ def video_score(scores, indices):
 
 
 @torch.inference_mode()
-def evaluate(model, labels_path: Path, batch_size: int):
+def evaluate(model, labels_path: Path, batch_size: int, input_size=DEFAULT_INPUT_SIZE):
     if batch_size < 1:
         raise ValueError("Batch size must be positive")
     labels = torch.load(labels_path, map_location="cpu", weights_only=True)
@@ -43,7 +44,7 @@ def evaluate(model, labels_path: Path, batch_size: int):
             raise ValueError(f"Empty or mismatched face sequence for {video}")
         scores = []
         for start in range(0, len(crops), batch_size):
-            images = preprocess(crops[start : start + batch_size]).to(device)
+            images = preprocess(crops[start : start + batch_size], input_size).to(device)
             logits, _ = model(images)
             if not torch.isfinite(logits).all():
                 raise ValueError(f"Nonfinite prediction for {video}")

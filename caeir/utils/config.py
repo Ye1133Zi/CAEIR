@@ -1,4 +1,4 @@
-"""Training defaults with explicit command-line overrides."""
+"""Image sizes and training options."""
 import argparse
 import math
 from pathlib import Path
@@ -7,6 +7,23 @@ import yaml
 
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "caeir.yaml"
+DEFAULT_CROP_SIZE = 224
+DEFAULT_INPUT_SIZE = 336
+INPUT_SIZES = (224, 336, 448)
+
+
+def add_crop_size(parser, default=DEFAULT_CROP_SIZE):
+    parser.add_argument(
+        "--crop-size", type=int, choices=(224, 336, 380, 448),
+        default=default, help="SBI crop size in pixels",
+    )
+
+
+def add_input_size(parser):
+    parser.add_argument(
+        "--input-size", type=int, choices=INPUT_SIZES,
+        default=DEFAULT_INPUT_SIZE, help="Detector input size in pixels",
+    )
 
 
 def training_args(argv=None):
@@ -24,6 +41,8 @@ def training_args(argv=None):
     parser.add_argument("--sbi-root", type=Path, help="SBI checkout for --ffpp")
     parser.add_argument("--vision-tower", type=Path, required=True, help="Vision weights")
     parser.add_argument("--output", type=Path, required=True, help="A new output directory")
+    add_crop_size(parser, default=argparse.SUPPRESS)
+    add_input_size(parser)
     fields = {
         "epochs": (int, "Training epochs"),
         "batch_pairs": (int, "Face pairs per batch"),
@@ -47,6 +66,10 @@ def training_args(argv=None):
     args = parser.parse_args(argv)
     if args.sbi_root and not args.ffpp:
         parser.error("--sbi-root requires --ffpp")
+    if hasattr(args, "crop_size") and not args.ffpp:
+        parser.error("--crop-size requires --ffpp")
+    if not hasattr(args, "crop_size"):
+        args.crop_size = DEFAULT_CROP_SIZE
     if min(args.batch_pairs, args.epochs, args.accumulation) < 1 or args.workers < 0:
         parser.error("Batch pairs, accumulation and epochs must be positive, workers nonnegative")
     if not math.isfinite(args.learning_rate) or args.learning_rate <= 0:

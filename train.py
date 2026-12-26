@@ -36,9 +36,14 @@ def main():
     if args.ffpp:
         from caeir.datasets.sbi import DEFAULT_SBI, OnlinePairs
 
-        pairs = OnlinePairs(args.ffpp, args.sbi_root or DEFAULT_SBI)
+        pairs = OnlinePairs(
+            args.ffpp,
+            args.sbi_root or DEFAULT_SBI,
+            crop_size=args.crop_size,
+            input_size=args.input_size,
+        )
     else:
-        pairs = FacePairs(args.pairs)
+        pairs = FacePairs(args.pairs, args.input_size)
     batches = DataLoader(
         pairs,
         shuffle=True,

@@ -11,6 +11,7 @@ import torch
 from torch.utils.data import Dataset
 
 from .faces import preprocess
+from ..utils.config import DEFAULT_CROP_SIZE, DEFAULT_INPUT_SIZE
 
 
 DEFAULT_SBI = Path("third_party/SelfBlendedImages")
@@ -42,7 +43,7 @@ def working_directory(path):
         os.chdir(previous)
 
 
-def load_training_split(root, ffpp):
+def load_training_split(root, ffpp, crop_size=DEFAULT_CROP_SIZE):
     module = sbi_source(root, "utils/sbi.py")
     source = str(module.parents[1])
     if source not in sys.path:
@@ -68,7 +69,7 @@ def load_training_split(root, ffpp):
         (view / "train.json").symlink_to(ffpp / "train.json")
         raw = youtube / "raw"
         raw.symlink_to(c23, target_is_directory=True)
-        dataset = sbi.SBI_Dataset(phase="train", image_size=224, n_frames=8)
+        dataset = sbi.SBI_Dataset(phase="train", image_size=crop_size, n_frames=8)
         dataset.image_list = [
             str(c23 / Path(item).relative_to(raw)) for item in dataset.image_list
         ]
@@ -78,12 +79,17 @@ def load_training_split(root, ffpp):
 
 
 class OnlinePairs(Dataset):
-    def __init__(self, ffpp, sbi_root=DEFAULT_SBI):
-        self.dataset = load_training_split(sbi_root, ffpp)
+    def __init__(
+        self, ffpp, sbi_root=DEFAULT_SBI, *,
+        crop_size=DEFAULT_CROP_SIZE, input_size=DEFAULT_INPUT_SIZE,
+    ):
+        self.dataset = load_training_split(sbi_root, ffpp, crop_size)
+        self.input_size = input_size
 
     def __len__(self):
         return len(self.dataset)
 
     def __getitem__(self, index):
         fake, real = self.dataset[index]
-        return preprocess(torch.from_numpy(np.stack([real, fake]))).unbind(0)
+        crops = torch.from_numpy(np.stack([real, fake]))
+        return preprocess(crops, self.input_size).unbind(0)

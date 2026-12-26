@@ -1,5 +1,6 @@
 """Input contracts for aligned RGB faces and paired SBI crops."""
 import csv
+from functools import lru_cache
 from pathlib import Path
 
 from PIL import Image
@@ -7,15 +8,23 @@ import torch
 from torch.utils.data import Dataset
 from transformers import CLIPImageProcessor
 
-_processor = CLIPImageProcessor(size=336, crop_size=336)
+from ..utils.config import DEFAULT_INPUT_SIZE, INPUT_SIZES
 
 
-def face(path):
+@lru_cache(maxsize=len(INPUT_SIZES))
+def _processor(input_size):
+    if input_size not in INPUT_SIZES:
+        raise ValueError(f"Unsupported input size: {input_size}")
+    return CLIPImageProcessor(size=input_size, crop_size=input_size)
+
+
+def face(path, input_size=DEFAULT_INPUT_SIZE):
     with Image.open(path) as image:
-        return _processor(images=image.convert("RGB"), return_tensors="pt").pixel_values[0]
+        processor = _processor(input_size)
+        return processor(images=image.convert("RGB"), return_tensors="pt").pixel_values[0]
 
 
-def preprocess(crops):
+def preprocess(crops, input_size=DEFAULT_INPUT_SIZE):
     if not isinstance(crops, torch.Tensor) or crops.ndim != 4 or crops.shape[1] != 3:
         raise ValueError("Expected RGB crops with shape [N,3,H,W]")
     if crops.dtype == torch.uint8:
@@ -30,7 +39,7 @@ def preprocess(crops):
     else:
         raise ValueError("Expected uint8 or finite floating-point crops in [0,1]")
     images = [Image.fromarray(x) for x in pixels.permute(0, 2, 3, 1).numpy()]
-    return _processor(images=images, return_tensors="pt").pixel_values
+    return _processor(input_size)(images=images, return_tensors="pt").pixel_values
 
 
 def relative_file(root, name):
@@ -41,7 +50,8 @@ def relative_file(root, name):
 
 
 class FacePairs(Dataset):
-    def __init__(self, manifest: Path):
+    def __init__(self, manifest: Path, input_size=DEFAULT_INPUT_SIZE):
+        self.input_size = input_size
         with manifest.open(newline="", encoding="utf-8") as stream:
             self.pairs = [
                 (
@@ -58,4 +68,4 @@ class FacePairs(Dataset):
 
     def __getitem__(self, index):
         real, fake = self.pairs[index]
-        return face(real), face(fake)
+        return face(real, self.input_size), face(fake, self.input_size)

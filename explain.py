@@ -5,6 +5,7 @@ from pathlib import Path
 
 from caeir.datasets.faces import face
 from caeir.explanation.loading import build_explainer
+from caeir.utils.config import add_input_size
 
 
 QUESTION = (
@@ -20,13 +21,14 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--adapter", type=Path, help="Omit for a merged CAEIR base")
     parser.add_argument("--face", type=Path, required=True)
+    add_input_size(parser)
     parser.add_argument("--question", default=QUESTION)
     parser.add_argument("--max-new-tokens", type=int, default=96)
     parser.add_argument("--beams", type=int, default=3)
     args = parser.parse_args()
     if min(args.beams, args.max_new_tokens) < 1:
         parser.error("Generation lengths and beam counts must be positive")
-    image = face(args.face)
+    image = face(args.face, args.input_size)
     model = build_explainer(args.base, args.checkpoint, args.adapter)
     device = next(model.detector.parameters()).device
     text, scores = model.explain(image.to(device), args.question, args.max_new_tokens, args.beams)

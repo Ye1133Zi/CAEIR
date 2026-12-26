@@ -8,6 +8,7 @@ import torch
 
 from caeir.utils.metrics import evaluate
 from caeir.utils.checkpoint import load_detector
+from caeir.utils.config import add_input_size
 
 
 def main():
@@ -15,10 +16,12 @@ def main():
     parser.add_argument("--checkpoint", type=Path, required=True)
     parser.add_argument("--labels", type=Path, required=True)
     parser.add_argument("--batch-size", type=int, default=16)
+    add_input_size(parser)
     parser.add_argument("--scores", type=Path, help="Optional per-video CSV file")
     args = parser.parse_args()
     device = "cuda" if torch.cuda.is_available() else "cpu"
-    metrics, rows = evaluate(load_detector(args.checkpoint, device), args.labels, args.batch_size)
+    model = load_detector(args.checkpoint, device)
+    metrics, rows = evaluate(model, args.labels, args.batch_size, args.input_size)
     if args.scores:
         with args.scores.open("x", newline="", encoding="utf-8") as stream:
             writer = csv.writer(stream)

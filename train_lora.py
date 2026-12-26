@@ -10,12 +10,14 @@ from transformers import get_cosine_schedule_with_warmup
 
 from caeir.datasets.faces import face, relative_file
 from caeir.explanation.loading import build_explainer, save_adapter
+from caeir.utils.config import DEFAULT_INPUT_SIZE, add_input_size
 
 
 class Conversations(Dataset):
     """Read prepared LLaVA conversations, one face per dialogue."""
 
-    def __init__(self, path, root):
+    def __init__(self, path, root, input_size=DEFAULT_INPUT_SIZE):
+        self.input_size = input_size
         records = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(records, list) or not records:
             raise ValueError("Expected a nonempty JSON array")
@@ -43,7 +45,7 @@ class Conversations(Dataset):
 
     def __getitem__(self, index):
         path, dialogue, weight = self.samples[index]
-        return face(path), dialogue, weight
+        return face(path, self.input_size), dialogue, weight
 
 
 def collate(samples):
@@ -93,6 +95,7 @@ def main():
     initial.add_argument("--init-projectors", type=Path, help="Initial projector directory")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--image-root", type=Path, required=True)
+    add_input_size(parser)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--epochs", type=int, default=1)
     parser.add_argument("--batch-size", type=int, default=2)
@@ -110,7 +113,7 @@ def main():
         for v in (args.learning_rate, args.projector_lr, args.label_weight)
     ):
         parser.error("Learning rates and label weight must be finite and positive")
-    dataset = Conversations(args.data, args.image_root)
+    dataset = Conversations(args.data, args.image_root, args.input_size)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=True, collate_fn=collate)
     model = build_explainer(
         args.base,

@@ -2,6 +2,7 @@
 import torch
 from torch import nn
 from timm import create_model
+from timm.layers import resample_abs_pos_embed
 
 from .router import InteractionLayer
 
@@ -30,6 +31,7 @@ class Backbone(nn.Module):
         super().__init__()
         vit = create_model("vit_small_patch16_224", pretrained=pretrained, img_size=336)
         self.patch_embeding = vit.patch_embed
+        self.patch_embeding.strict_img_size = False
         self.cls_token = vit.cls_token
         self.pos_embed = vit.pos_embed
         self.pos_drop = vit.pos_drop
@@ -38,7 +40,9 @@ class Backbone(nn.Module):
     def forward(self, images):
         x = self.patch_embeding(images)
         x = torch.cat([self.cls_token.expand(len(x), -1, -1), x], dim=1)
-        x = self.pos_drop(x + self.pos_embed)
+        grid = self.patch_embeding.dynamic_feat_size(images.shape[-2:])
+        positions = resample_abs_pos_embed(self.pos_embed, grid)
+        x = self.pos_drop(x + positions)
         features, routes = [], []
         for i, block in enumerate(self.blocks):
             x, probs = block(x)

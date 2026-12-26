@@ -11,6 +11,7 @@ import torch
 
 from caeir.datasets.faces import relative_file
 from caeir.datasets.sbi import DEFAULT_SBI, retinaface, sbi_source
+from caeir.utils.config import add_crop_size
 
 
 def celeb_df_rows(root):
@@ -59,19 +60,20 @@ def prepare(args):
     videos = video_list(args.celeb_df, args.manifest)
     extract = run_path(str(sbi_source(args.sbi_root, "inference/preprocess.py")))["extract_frames"]
     model = retinaface()
+    size = (args.crop_size, args.crop_size)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=args.output.parent) as tmp:
         labels = {}
         for i, (key, (video, label)) in enumerate(videos.items(), 1):
             print(f"[{i}/{len(videos)}] {key}", flush=True)
-            result = extract(str(video), args.frames, model, image_size=(224, 224))
+            result = extract(str(video), args.frames, model, image_size=size)
             if len(result) != 2 or not result[0]:
                 raise ValueError(f"No faces extracted from {video}")
             faces, indices = result
             tensor = torch.from_numpy(np.stack(faces))
             indices = [int(index) for index in indices]
             if (
-                tensor.shape != (len(indices), 3, 224, 224)
+                tensor.shape != (len(indices), 3, *size)
                 or tensor.dtype != torch.uint8
                 or indices != sorted(indices)
             ):
@@ -90,6 +92,7 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="New tensor directory")
     parser.add_argument("--sbi-root", type=Path, default=DEFAULT_SBI)
     parser.add_argument("--frames", type=int, default=32)
+    add_crop_size(parser)
     args = parser.parse_args()
     if args.frames < 1:
         parser.error("--frames must be positive")
